@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Plano Interactivo - Lotizacion</title>
+  <script src="CONFIGURACION.js"></script>
+  <script src="nube.js"></script>
+  <style>
+    :root {
+      --col-primario: #0284c7;
+      --col-secundario: #16a34a;
+      --col-fondo: #070b14;
+      --col-disp: #4ade80;
+      --col-sep: #facc15;
+      --col-vend: #fb7185;
+      --fuente-app: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; font-family: var(--fuente-app); -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100vw; height: 100vh; background: var(--col-fondo); color: #f8fafc; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+    header { position: fixed; top: 0; left: 0; right: 0; height: 64px; background: rgba(11, 18, 33, 0.88); backdrop-filter: blur(16px); padding: 0 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.14); z-index: 1000; }
+    .marca-header { display: flex; align-items: center; gap: 12px; }
+    .marca-header img { height: 42px; width: auto; border-radius: 8px; object-fit: contain; background: #fff; padding: 2px; }
+    .marca-empresa { font-size: 0.72rem; font-weight: 800; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.8px; display: block; }
+    .marca-proyecto { font-size: 1.05rem; font-weight: 800; color: #f8fafc; }
+    .leyenda { display: flex; gap: 16px; font-size: 0.85rem; }
+    .leyenda span { display: flex; align-items: center; gap: 7px; font-weight: 700; color: #e2e8f0; }
+    .dot-neon { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+    .cintillo-beneficios { position: fixed; top: 64px; left: 0; right: 0; z-index: 950; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(56, 189, 248, 0.25); display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 7px 16px; pointer-events: none; }
+    .cintillo-badge { background: linear-gradient(135deg, rgba(15,23,42,0.9), rgba(3,105,161,0.75)); border: 1px solid rgba(125, 211, 252, 0.45); padding: 4px 12px; border-radius: 999px; color: #f0f9ff; font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+    #visor { position: fixed; inset: 0; background: radial-gradient(circle at center, #162035 0%, var(--col-fondo) 100%); overflow: hidden; cursor: grab; }
+    #visor.arrastrando { cursor: grabbing; }
+    #panzoom-layer { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+    #lienzo-terreno { position: relative; width: 1376px; height: 768px; overflow: hidden; border-radius: 0; box-shadow: 0 25px 70px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(125, 211, 252, 0.25); background: #0b1221; }
+    #img-terreno { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+    #caja-mapa { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: center center; pointer-events: none; }
+    #caja-mapa svg { width: 100%; height: 100%; overflow: visible; }
+    #Capa_Fondo path, #Capa_Fondo line, #Capa_Fondo rect, #Capa_Fondo polyline, #Capa_Fondo polygon { stroke: rgba(255, 255, 255, 0.85) !important; stroke-width: 2px !important; }
+    #caja-mapa text, #grupo-etiquetas, #grupo-etiquetas path, #grupo-etiquetas text { pointer-events: none !important; fill: #ffffff !important; stroke: #000000 !important; stroke-width: 2.5px !important; stroke-linejoin: round !important; paint-order: stroke fill !important; font-weight: 800; }
+    .lote { cursor: pointer; pointer-events: all !important; transition: fill-opacity 0.18s ease, filter 0.18s ease, stroke-width 0.18s ease; stroke-width: 2.5px !important; stroke-linejoin: round; }
+    .lote:hover, .lote.seleccionado { fill-opacity: 0.82 !important; stroke-width: 5px !important; filter: brightness(1.25) drop-shadow(0 0 14px currentColor); }
+    .disp { fill: var(--col-disp) !important; fill-opacity: 0.44 !important; stroke: var(--col-disp) !important; color: var(--col-disp); }
+    .sep  { fill: var(--col-sep) !important; fill-opacity: 0.48 !important; stroke: var(--col-sep) !important; color: var(--col-sep); }
+    .vend { fill: var(--col-vend) !important; fill-opacity: 0.44 !important; stroke: var(--col-vend) !important; color: var(--col-vend); }
+    .controles-zoom { position: fixed; bottom: 22px; right: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 980; }
+    .btn-zoom { width: 44px; height: 44px; border-radius: 12px; background: rgba(11, 18, 33, 0.85); color: #e0f2fe; border: 1px solid rgba(125, 211, 252, 0.35); font-size: 1.25rem; font-weight: 800; cursor: pointer; }
+    .hud-ayuda { position: fixed; bottom: 22px; left: 22px; background: rgba(11, 18, 33, 0.82); border: 1px solid rgba(125, 211, 252, 0.28); color: #bae6fd; padding: 8px 14px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; display: flex; align-items: center; gap: 8px; z-index: 950; pointer-events: none; }
+    .punto-gps { width: 8px; height: 8px; background: #38bdf8; border-radius: 50%; }
+    #tarjeta { position: fixed; top: 114px; right: 20px; width: 360px; max-width: calc(100vw - 32px); max-height: calc(100vh - 134px); background: linear-gradient(155deg, #f0f9ff 0%, #bae6fd 100%); color: #082f49; border: 2px solid #7dd3fc; border-radius: 20px; box-shadow: 0 24px 55px rgba(0, 0, 0, 0.65); display: none; z-index: 1005; overflow: hidden; }
+    .tarjeta-scroll { max-height: calc(100vh - 134px); overflow-y: auto; padding: 20px 22px 24px; touch-action: pan-y; }
+    .cerrar { position: absolute; top: 12px; right: 14px; background: rgba(8, 47, 73, 0.12); border: none; width: 30px; height: 30px; border-radius: 50%; font-size: 1rem; font-weight: 900; color: #082f49; cursor: pointer; z-index: 10; }
+    .tarjeta-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; padding-right: 26px; border-bottom: 1px solid rgba(12, 74, 110, 0.15); }
+    .tarjeta-empresa { font-size: 0.72rem; font-weight: 800; color: var(--col-primario); text-transform: uppercase; }
+    .tarjeta-proyecto { font-size: 0.95rem; font-weight: 800; color: #0369a1; }
+    .tarjeta-logo { height: 48px; width: auto; object-fit: contain; border-radius: 8px; background: #fff; padding: 3px; }
+    #t-titulo { margin: 0 0 6px 0; font-size: 1.45rem; color: #082f49; font-weight: 900; }
+    #t-estado { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.74rem; font-weight: 900; margin-bottom: 12px; text-transform: uppercase; }
+    .badge-asesor-asignado { display: none; background: #ffffff; border: 1px solid #7dd3fc; color: #0369a1; font-size: 0.76rem; font-weight: 800; padding: 6px 10px; border-radius: 9px; margin-bottom: 10px; text-align: center; }
+    .fila { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(12, 74, 110, 0.15); font-size: 0.92rem; }
+    .fila strong { color: #082f49; font-weight: 800; }
+    #t-precio { font-size: 1.15rem; color: var(--col-primario); }
+    .btn-wsp, .btn-maps, .btn-verde { display: block; width: 100%; text-align: center; text-decoration: none; padding: 12px; border-radius: 12px; font-weight: 800; font-size: 0.92rem; margin-top: 10px; color: #ffffff; }
+    .btn-wsp { background: linear-gradient(135deg, #22c55e, #15803d); margin-top: 14px; }
+    .btn-maps { background: linear-gradient(135deg, #0284c7, #1e3a8a); }
+    .btn-verde { background: linear-gradient(135deg, #16a34a, #065f46); font-size: 0.88rem; }
+    #promo { margin-top: 14px; padding: 13px; background: #ffffff; border: 2px dashed var(--col-primario); border-radius: 12px; display: none; color: #0f172a; font-size: 0.84rem; }
+    .promo-titulo { font-size: 0.8rem; font-weight: 900; color: #dc2626; text-transform: uppercase; margin-bottom: 6px; }
+    .promo-lista { margin: 0; padding-left: 18px; line-height: 1.45; font-weight: 600; }
+    @media (max-width: 768px) {
+      header { padding: 8px 14px; height: auto; min-height: 74px; flex-direction: column; align-items: flex-start; gap: 6px; }
+      .marca-header img { height: 32px; }
+      .leyenda { width: 100%; justify-content: space-between; font-size: 0.72rem; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); }
+      .cintillo-beneficios { top: 76px; padding: 5px 8px; gap: 4px 6px; }
+      .cintillo-badge { font-size: 0.66rem; padding: 3px 8px; }
+      .hud-ayuda { bottom: 14px; left: 12px; font-size: 0.68rem; padding: 6px 10px; }
+      .controles-zoom { bottom: 14px; right: 12px; }
+      .btn-zoom { width: 40px; height: 40px; }
+      body.tarjeta-abierta .hud-ayuda { display: none; }
+      body.tarjeta-abierta .controles-zoom { bottom: calc(44vh + 10px); }
+      #tarjeta { top: auto; bottom: 0; left: 0; right: 0; width: 100vw; max-width: 100vw; height: 44vh; max-height: 44vh; border-radius: 22px 22px 0 0; border-bottom: none; }
+      .tarjeta-scroll { max-height: 44vh; padding: 16px 18px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="marca-header">
+      <img id="hdr-logo" src="logo.png" alt="Logo" />
+      <div>
+        <span id="hdr-empresa" class="marca-empresa">Inmobiliaria</span>
+        <span id="hdr-proyecto" class="marca-proyecto">Proyecto Inmobiliario</span>
+      </div>
+    </div>
+    <div class="leyenda">
+      <span><i class="dot-neon" style="background:var(--col-disp)"></i>Disponible (<b id="cnt-disp">0</b>)</span>
+      <span><i class="dot-neon" style="background:var(--col-sep)"></i>Separado (<b id="cnt-sep">0</b>)</span>
+      <span><i class="dot-neon" style="background:var(--col-vend)"></i>Vendido (<b id="cnt-vend">0</b>)</span>
+    </div>
+  </header>
+  <div class="cintillo-beneficios">
+    <span id="badge-1" class="cintillo-badge">⚡💧 Servicios Básicos: Luz, Agua, Desagüe y Veredas</span>
+    <span id="badge-2" class="cintillo-badge">📜 Inscrito en SUNARP</span>
+    <span id="badge-3" class="cintillo-badge">🏘️ Habilitación Urbana</span>
+  </div>
+  <div id="visor">
+    <div id="panzoom-layer">
+      <div id="lienzo-terreno">
+        <img id="img-terreno" src="terreno.jpg" alt="Terreno" />
+        <div id="caja-mapa"></div>
+      </div>
+    </div>
+  </div>
+  <div class="hud-ayuda"><span class="punto-gps"></span><span>Toca un lote para cotizar | Arrastra o haz zoom</span></div>
+  <div class="controles-zoom">
+    <button class="btn-zoom" id="zoom-in">+</button>
+    <button class="btn-zoom" id="zoom-out">−</button>
+    <button class="btn-zoom" id="zoom-reset">⌂</button>
+  </div>
+  <div id="tarjeta">
+    <button class="cerrar" onclick="cerrarTarjeta()">✕</button>
+    <div class="tarjeta-scroll">
+      <div class="tarjeta-cabecera">
+        <div><div id="t-empresa" class="tarjeta-empresa">Inmobiliaria</div><div id="t-proyecto" class="tarjeta-proyecto">Proyecto</div></div>
+        <img id="t-logo" class="tarjeta-logo" src="logo.png" alt="Logo" />
+      </div>
+      <h2 id="t-titulo">Lote 01</h2>
+      <div id="t-asesor-box" class="badge-asesor-asignado">🧑‍💼 Asesor: <strong id="t-asesor-nombre"></strong></div>
+      <span id="t-estado">DISPONIBLE</span>
+      <div class="fila"><span>Área del terreno</span><strong id="t-area">-</strong></div>
+      <div class="fila"><span>Medidas perimétricas</span><strong id="t-med">-</strong></div>
+      <div class="fila"><span>Precio real</span><strong id="t-precio">-</strong></div>
+      <a id="t-wsp" class="btn-wsp" href="#">💬 Consultar por WhatsApp</a>
+      <a id="t-maps" class="btn-maps" target="_blank" rel="noopener" href="#">📍 Cómo llegar (Google Maps)</a>
+      <div id="promo">
+        <div class="promo-titulo">🔥 ¡SOLO POR POCOS DÍAS!</div>
+        <ul class="promo-lista">
+          <li>Descuento directo de <b id="txt-bono">S/ 5,000</b></li>
+          <li>Separe el lote hoy con solo <b id="txt-sep">S/ 500</b></li>
+          <li>Facilidades de pago: <b>1 año sin intereses</b></li>
+        </ul>
+        <a id="t-wsp-promo" class="btn-verde" href="#">🎁 Separar ahora</a>
+      </div>
+    </div>
+  </div>
+    <script>
+    const CFG = typeof PROYECTO !== "undefined" ? PROYECTO : {};
+    const EST = CFG.estilos || {};
+    const NOMBRE_EMPRESA = CFG.nombreEmpresa || "Inmobiliaria";
+    const NOMBRE_PROYECTO = CFG.nombreProyecto || "Proyecto Inmobiliario";
+    const LOGO_URL = CFG.logoEmpresa || "logo.png";
+    const TELEFONO_BASE = (CFG.numeroWhatsapp || "51900000000").replace(/[^0-9]/g, "");
+    const MAPS_URL = CFG.enlaceGoogleMaps || "https://google.com";
+    const MONTO_SEP = Number(CFG.montoSeparacionPromo) || 500;
+    const BONO_DESC = Number(CFG.bonoDescuentoPromo) || 5000;
+
+    document.title = NOMBRE_EMPRESA + " - " + NOMBRE_PROYECTO;
+    document.getElementById("hdr-logo").src = LOGO_URL;
+    document.getElementById("t-logo").src = LOGO_URL;
+    document.getElementById("hdr-empresa").innerText = NOMBRE_EMPRESA;
+    document.getElementById("t-empresa").innerText = NOMBRE_EMPRESA;
+    document.getElementById("hdr-proyecto").innerText = NOMBRE_PROYECTO;
+    document.getElementById("t-proyecto").innerText = NOMBRE_PROYECTO;
+    document.getElementById("t-maps").href = MAPS_URL;
+    document.getElementById("txt-bono").innerText = "S/ " + BONO_DESC.toLocaleString("es-PE");
+    document.getElementById("txt-sep").innerText = "S/ " + MONTO_SEP.toLocaleString("es-PE");
+    document.getElementById("t-wsp-promo").innerText = "🎁 Separar con S/ " + MONTO_SEP.toLocaleString("es-PE") + " ahora";
+
+    if (EST.garantia1) document.getElementById("badge-1").innerText = EST.garantia1;
+    if (EST.garantia2) document.getElementById("badge-2").innerText = EST.garantia2;
+    if (EST.garantia3) document.getElementById("badge-3").innerText = EST.garantia3;
+
+    const rootStyle = document.documentElement.style;
+    if (EST.colorPrimario) rootStyle.setProperty("--col-primario", EST.colorPrimario);
+    if (EST.colorSecundario) rootStyle.setProperty("--col-secundario", EST.colorSecundario);
+    if (EST.colorFondo) rootStyle.setProperty("--col-fondo", EST.colorFondo);
+    if (EST.colorDisponible) rootStyle.setProperty("--col-disp", EST.colorDisponible);
+    if (EST.colorSeparado) rootStyle.setProperty("--col-sep", EST.colorSeparado);
+    if (EST.colorVendido) rootStyle.setProperty("--col-vend", EST.colorVendido);
+
+    function configurarLienzoYCalibracion() {
+      const esMovil = window.innerWidth <= 768;
+      const lienzo = document.getElementById("lienzo-terreno");
+      const img = document.getElementById("img-terreno");
+      const cajaMapa = document.getElementById("caja-mapa");
+      if (esMovil) {
+        lienzo.style.width = "800px";
+        lienzo.style.height = "1200px";
+        img.src = EST.archivoTerrenoMovil || "terreno-movil.jpg";
+        img.onerror = function() { this.src = EST.archivoTerrenoPc || "terreno.jpg"; };
+        cajaMapa.style.transform = EST.calibracionMovil || "translate(-73px, 22px) rotate(16deg) scale(1.75)";
+      } else {
+        lienzo.style.width = "1376px";
+        lienzo.style.height = "768px";
+        img.src = EST.archivoTerrenoPc || "terreno.jpg";
+        cajaMapa.style.transform = EST.calibracionPc || "translate(-482px, 116px) rotate(19deg) scale(0.42)";
+      }
+    }
+
+    const visor = document.getElementById("visor");
+    const panLayer = document.getElementById("panzoom-layer");
+    let scale = 1, panX = 0, panY = 0, isDragging = false, startX = 0, startY = 0, moved = false, pointers = [], prevPinchDist = -1;
+
+    function obtenerLimites() {
+      const lienzo = document.getElementById("lienzo-terreno");
+      const lw = parseFloat(lienzo.style.width) || 1376;
+      const lh = parseFloat(lienzo.style.height) || 768;
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 800;
+      const minScale = Math.max(vw / lw, vh / lh);
+      return { lw, lh, vw, vh, minScale };
+    }
+
+    function limitarPosicion() {
+      const { lw, lh, vw, vh, minScale } = obtenerLimites();
+      scale = Math.max(minScale, Math.min(scale, minScale * 5));
+      const maxX = 0;
+      const minX = vw - lw * scale;
+      const maxY = 0;
+      const minY = vh - lh * scale;
+      panX = minX >= 0 ? (vw - lw * scale) / 2 : Math.max(minX, Math.min(maxX, panX));
+      panY = minY >= 0 ? (vh - lh * scale) / 2 : Math.max(minY, Math.min(maxY, panY));
+    }
+
+    function renderTransform(animar) {
+      limitarPosicion();
+      panLayer.style.transition = animar ? "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+      panLayer.style.transform = "translate(" + panX + "px, " + panY + "px) scale(" + scale + ")";
+    }
+
+    function encuadrarPlano(animar) {
+      configurarLienzoYCalibracion();
+      const { lw, lh, vw, vh, minScale } = obtenerLimites();
+      scale = minScale;
+      panX = (vw - lw * scale) / 2;
+      panY = (vh - lh * scale) / 2;
+      renderTransform(Boolean(animar));
+    }
+
+    function zoomEnPunto(factor, cx, cy, animar) {
+      const { minScale } = obtenerLimites();
+      const newScale = Math.max(minScale, Math.min(scale * factor, minScale * 5));
+      const ratio = newScale / scale;
+      panX = cx - (cx - panX) * ratio;
+      panY = cy - (cy - panY) * ratio;
+      scale = newScale;
+      renderTransform(Boolean(animar));
+    }
+
+    visor.addEventListener("wheel", function(e) { e.preventDefault(); zoomEnPunto(e.deltaY < 0 ? 1.14 : 0.88, e.clientX, e.clientY, false); }, { passive: false });
+    visor.addEventListener("pointerdown", function(e) {
+      if (e.target.closest("#tarjeta") || e.target.closest(".controles-zoom")) return;
+      pointers.push(e);
+      if (pointers.length === 1) { isDragging = true; moved = false; startX = e.clientX - panX; startY = e.clientY - panY; visor.classList.add("arrastrando"); }
+    });
+    visor.addEventListener("pointermove", function(e) {
+      const idx = pointers.findIndex(function(p) { return p.pointerId === e.pointerId; });
+      if (idx !== -1) pointers[idx] = e;
+      if (pointers.length === 2) {
+        const dist = Math.hypot(pointers[0].clientX - pointers[1].clientX, pointers[0].clientY - pointers[1].clientY);
+        if (prevPinchDist > 0) zoomEnPunto(dist / prevPinchDist, (pointers[0].clientX + pointers[1].clientX) / 2, (pointers[0].clientY + pointers[1].clientY) / 2, false);
+        prevPinchDist = dist; moved = true;
+      } else if (isDragging && pointers.length === 1) {
+        const nx = e.clientX - startX, ny = e.clientY - startY;
+        if (Math.hypot(nx - panX, ny - panY) > 4) moved = true;
+        panX = nx; panY = ny; renderTransform(false);
+      }
+    });
+    function soltarPuntero(e) {
+      pointers = pointers.filter(function(p) { return p.pointerId !== e.pointerId; });
+      if (pointers.length < 2) prevPinchDist = -1;
+      if (pointers.length === 0) { isDragging = false; visor.classList.remove("arrastrando"); setTimeout(function() { moved = false; }, 50); }
+    }
+    visor.addEventListener("pointerup", soltarPuntero);
+    visor.addEventListener("pointercancel", soltarPuntero);
+    visor.addEventListener("pointerleave", soltarPuntero);
+    visor.addEventListener("click", function(e) { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+    document.getElementById("zoom-in").onclick = function() { zoomEnPunto(1.3, window.innerWidth / 2, window.innerHeight / 2, true); };
+    document.getElementById("zoom-out").onclick = function() { zoomEnPunto(0.75, window.innerWidth / 2, window.innerHeight / 2, true); };
+    document.getElementById("zoom-reset").onclick = function() { encuadrarPlano(true); };
+    window.addEventListener("resize", function() { encuadrarPlano(false); });
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("asesor")) sessionStorage.setItem("arcocasas_ref_asesor", params.get("asesor"));
+    if (params.get("tel")) sessionStorage.setItem("arcocasas_ref_tel", params.get("tel").replace(/[^0-9]/g, ""));
+    const asesorActivo = sessionStorage.getItem("arcocasas_ref_asesor") || "";
+    const telGuardado = sessionStorage.getItem("arcocasas_ref_tel") || "";
+    const TELEFONO_FINAL = telGuardado.length >= 9 ? (telGuardado.startsWith("51") ? telGuardado : "51" + telGuardado) : TELEFONO_BASE;
+    if (asesorActivo) {
+      document.getElementById("t-asesor-nombre").innerText = asesorActivo;
+      document.getElementById("t-asesor-box").style.display = "block";
+    }
+
+    const mapaLotes = {};
+    if (Array.isArray(CFG.inventarioLotes)) {
+      CFG.inventarioLotes.forEach(function(it) {
+        mapaLotes[it.id] = {
+          lote: it.lote, manzana: it.manzana || "", area: it.area,
+          precio: Number(it.precio) > 0 ? "S/ " + Number(it.precio).toLocaleString("es-PE") : "Vendido",
+          estado: String(it.estado || "DISPONIBLE").toUpperCase(), medidas: it.medidas || ""
+        };
+      });
+    }
+
+    function pintarLotes() {
+      let disp = 0, sep = 0, vend = 0;
+      Object.keys(mapaLotes).forEach(function(id) {
+        const d = mapaLotes[id];
+        const est = (d.estado || "DISPONIBLE").toUpperCase();
+        if (est === "DISPONIBLE") disp++;
+        else if (est === "SEPARADO") sep++;
+        else if (est === "VENDIDO") vend++;
+        const el = document.getElementById(id);
+        if (el) {
+          el.removeAttribute("style");
+          el.removeAttribute("fill");
+          el.classList.remove("disp", "sep", "vend");
+          el.classList.add("lote");
+          el.classList.add(est === "DISPONIBLE" ? "disp" : (est === "SEPARADO" ? "sep" : "vend"));
+          el.onclick = function() {
+            document.querySelectorAll(".lote.seleccionado").forEach(function(x) { x.classList.remove("seleccionado"); });
+            el.classList.add("seleccionado");
+            mostrarTarjeta(d);
+          };
+        }
+      });
+      document.getElementById("cnt-disp").innerText = disp;
+      document.getElementById("cnt-sep").innerText = sep;
+      document.getElementById("cnt-vend").innerText = vend;
+    }
+
+    function aplicarInventarioNube(lotesNube) {
+      if (!lotesNube) return;
+      const lista = Array.isArray(lotesNube) ? lotesNube : Object.values(lotesNube);
+      lista.forEach(function(it) {
+        if (!it || !it.id) return;
+        const est = String(it.estado || "DISPONIBLE").toUpperCase();
+        const precioNum = Number(it.precio) || 0;
+        mapaLotes[it.id] = {
+          lote: it.lote || it.id, manzana: it.manzana || "", area: it.area || "",
+          precio: precioNum > 0 && est !== "VENDIDO" ? "S/ " + precioNum.toLocaleString("es-PE") : (est === "VENDIDO" ? "Vendido" : "Consultar"),
+          estado: est, medidas: it.medidas || ""
+        };
+      });
+      pintarLotes();
+    }
+
+    let relojOferta = null, estadoLoteActivo = "", ofertaMostrada = false;
+    function mostrarTarjeta(d) {
+      clearTimeout(relojOferta);
+      estadoLoteActivo = d.estado;
+      ofertaMostrada = false;
+      const titulo = (d.manzana ? "Mz. " + d.manzana + " - " : "") + "Lote " + d.lote;
+      document.getElementById("t-titulo").innerText = titulo;
+      const badge = document.getElementById("t-estado");
+      badge.innerText = d.estado;
+      badge.style.background = d.estado === "DISPONIBLE" ? "#86efac" : (d.estado === "SEPARADO" ? "#fde047" : "#fda4af");
+      badge.style.color = d.estado === "DISPONIBLE" ? "#064e3b" : (d.estado === "SEPARADO" ? "#713f12" : "#881337");
+      document.getElementById("t-area").innerText = d.area || "-";
+      document.getElementById("t-med").innerText = d.medidas || "-";
+      document.getElementById("t-precio").innerText = d.precio || "-";
+      const firma = asesorActivo ? " (Atención: " + asesorActivo + ")" : "";
+      const m1 = encodeURIComponent("Hola " + NOMBRE_EMPRESA + firma + ", vi el plano de " + NOMBRE_PROYECTO + " y deseo información del " + titulo + " (" + d.area + ", " + d.precio + ").");
+      const m2 = encodeURIComponent("Hola " + NOMBRE_EMPRESA + firma + "! Deseo SEPARAR CON S/ " + MONTO_SEP + " el " + titulo + " (" + d.area + ") en " + NOMBRE_PROYECTO + " con el bono de S/ " + BONO_DESC.toLocaleString("es-PE") + ".");
+      const baseWsp = "https://whatsapp.com" + TELEFONO_FINAL;
+      document.getElementById("t-wsp").href = baseWsp + "&text=" + m1;
+      document.getElementById("t-wsp-promo").href = baseWsp + "&text=" + m2;
+      document.getElementById("promo").style.display = "none";
+      document.getElementById("tarjeta").style.display = "block";
+      document.body.classList.add("tarjeta-abierta");
+      if (d.estado === "DISPONIBLE") {
+        relojOferta = setTimeout(function() { document.getElementById("promo").style.display = "block"; ofertaMostrada = true; }, 2500);
+      }
+    }
+
+    function cerrarTarjeta() {
+      if (estadoLoteActivo === "DISPONIBLE" && !ofertaMostrada) {
+        document.getElementById("promo").style.display = "block";
+        ofertaMostrada = true;
+      } else {
+        clearTimeout(relojOferta);
+        document.getElementById("tarjeta").style.display = "none";
+        document.body.classList.remove("tarjeta-abierta");
+        document.querySelectorAll(".lote.seleccionado").forEach(function(x) { x.classList.remove("seleccionado"); });
+      }
+    }
+
+    async function iniciar() {
+      encuadrarPlano(false);
+      try {
+        const archivoSvg = EST.archivoPlanoSvg || "plano.svg";
+        const res = await fetch(archivoSvg + "?v=" + Date.now());
+        let svgText = (await res.text()).replace(/<\?xml.*?\?>/g, "").trim();
+        document.getElementById("caja-mapa").innerHTML = svgText;
+        const svgEl = document.querySelector("#caja-mapa svg");
+        if (svgEl) {
+          if (!svgEl.getAttribute("viewBox")) {
+            svgEl.setAttribute("viewBox", "0 0 " + (parseFloat(svgEl.getAttribute("width")) || 800) + " " + (parseFloat(svgEl.getAttribute("height")) || 600));
+          }
+          svgEl.removeAttribute("width");
+          svgEl.removeAttribute("height");
+          svgEl.setAttribute("preserveAspectRatio", "xMidYMid meet");
+          svgEl.style.width = "100%";
+          svgEl.style.height = "100%";
+        }
+        pintarLotes();
+        if (typeof NubeInmobiliaria !== "undefined" && NubeInmobiliaria.obtenerConfig().activa) {
+          const iniciales = await NubeInmobiliaria.leerDatos("lotes");
+          if (iniciales) aplicarInventarioNube(iniciales);
+          NubeInmobiliaria.escucharTiempoReal("lotes", aplicarInventarioNube);
+        }
+      } catch (e) { console.error("Error cargando plano SVG:", e); }
+    }
+    iniciar();
+  </script>
+</body>
+</html>
