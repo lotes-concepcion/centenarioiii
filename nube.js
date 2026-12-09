@@ -76,5 +76,33 @@ const NubeInmobiliaria = (function() {
     return timer;
   }
 
-  return { obtenerConfig, subirDatos, actualizarNodo, leerDatos, escucharTiempoReal };
+
+  async function registrarEventoAnalitica(loteId, tipoEvento, asesorNombre) {
+    const { activo } = (() => ({ activo: obtenerConfig().activa }))();
+    if (!activo) return;
+    try {
+      if (loteId) {
+        const actual = (await leerDatos("analitica/lotes/" + loteId)) || { vistas: 0, clicsWsp: 0 };
+        const patch = {
+          vistas: (Number(actual.vistas) || 0) + (tipoEvento === "vista" ? 1 : 0),
+          clicsWsp: (Number(actual.clicsWsp) || 0) + (tipoEvento === "wsp" ? 1 : 0),
+          ultimaActividad: new Date().toLocaleString("es-PE")
+        };
+        await actualizarNodo("analitica/lotes/" + loteId, patch);
+      }
+      if (asesorNombre) {
+        const slugAse = asesorNombre.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (slugAse) {
+          const actAse = (await leerDatos("analitica/asesores/" + slugAse)) || { nombre: asesorNombre, vistas: 0, clicsWsp: 0 };
+          await actualizarNodo("analitica/asesores/" + slugAse, {
+            nombre: asesorNombre,
+            vistas: (Number(actAse.vistas) || 0) + (tipoEvento === "vista" ? 1 : 0),
+            clicsWsp: (Number(actAse.clicsWsp) || 0) + (tipoEvento === "wsp" ? 1 : 0)
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  return { obtenerConfig, subirDatos, actualizarNodo, leerDatos, escucharTiempoReal, registrarEventoAnalitica };
 })();

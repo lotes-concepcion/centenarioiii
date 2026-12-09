@@ -140,7 +140,7 @@
       <div class="fila"><span>Área del terreno</span><strong id="t-area">-</strong></div>
       <div class="fila"><span>Medidas perimétricas</span><strong id="t-med">-</strong></div>
       <div class="fila"><span>Precio real</span><strong id="t-precio">-</strong></div>
-      <a id="t-wsp" class="btn-wsp" href="#">💬 Consultar por WhatsApp</a>
+      <a id="t-wsp" class="btn-wsp" target="_blank" rel="noopener noreferrer" href="#">💬 Consultar por WhatsApp</a>
       <a id="t-maps" class="btn-maps" target="_blank" rel="noopener" href="#">📍 Cómo llegar (Google Maps)</a>
       <div id="promo">
         <div class="promo-titulo">🔥 ¡SOLO POR POCOS DÍAS!</div>
@@ -149,7 +149,7 @@
           <li>Separe el lote hoy con solo <b id="txt-sep">S/ 500</b></li>
           <li>Facilidades de pago: <b>1 año sin intereses</b></li>
         </ul>
-        <a id="t-wsp-promo" class="btn-verde" href="#">🎁 Separar ahora</a>
+        <a id="t-wsp-promo" class="btn-verde" target="_blank" rel="noopener noreferrer" href="#">🎁 Separar ahora</a>
       </div>
     </div>
   </div>
@@ -329,7 +329,8 @@
           el.onclick = function() {
             document.querySelectorAll(".lote.seleccionado").forEach(function(x) { x.classList.remove("seleccionado"); });
             el.classList.add("seleccionado");
-            mostrarTarjeta(d);
+            mostrarTarjeta(d, id);
+            if (typeof NubeInmobiliaria !== "undefined") NubeInmobiliaria.registrarEventoAnalitica(id, "vista", asesorActivo);
           };
         }
       });
@@ -355,7 +356,7 @@
     }
 
     let relojOferta = null, estadoLoteActivo = "", ofertaMostrada = false;
-    function mostrarTarjeta(d) {
+    function mostrarTarjeta(d, loteIdParam) {
       clearTimeout(relojOferta);
       estadoLoteActivo = d.estado;
       ofertaMostrada = false;
@@ -371,9 +372,11 @@
       const firma = asesorActivo ? " (Atención: " + asesorActivo + ")" : "";
       const m1 = encodeURIComponent("Hola " + NOMBRE_EMPRESA + firma + ", vi el plano de " + NOMBRE_PROYECTO + " y deseo información del " + titulo + " (" + d.area + ", " + d.precio + ").");
       const m2 = encodeURIComponent("Hola " + NOMBRE_EMPRESA + firma + "! Deseo SEPARAR CON S/ " + MONTO_SEP + " el " + titulo + " (" + d.area + ") en " + NOMBRE_PROYECTO + " con el bono de S/ " + BONO_DESC.toLocaleString("es-PE") + ".");
-      const baseWsp = "https://whatsapp.com" + TELEFONO_FINAL;
-      document.getElementById("t-wsp").href = baseWsp + "&text=" + m1;
-      document.getElementById("t-wsp-promo").href = baseWsp + "&text=" + m2;
+      const baseWsp = "https://whatsapp.com" + TELEFONO_FINAL + "&";
+      document.getElementById("t-wsp").href = baseWsp + "text=" + m1;
+      document.getElementById("t-wsp").onclick = function() { if (typeof NubeInmobiliaria !== "undefined") NubeInmobiliaria.registrarEventoAnalitica(loteIdParam || d.lote, "wsp", asesorActivo); };
+      document.getElementById("t-wsp-promo").href = baseWsp + "text=" + m2;
+      document.getElementById("t-wsp-promo").onclick = function() { if (typeof NubeInmobiliaria !== "undefined") NubeInmobiliaria.registrarEventoAnalitica(loteIdParam || d.lote, "wsp", asesorActivo); };
       document.getElementById("promo").style.display = "none";
       document.getElementById("tarjeta").style.display = "block";
       document.body.classList.add("tarjeta-abierta");

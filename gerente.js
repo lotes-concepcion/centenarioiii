@@ -504,3 +504,122 @@ function autocompletarDesdePostor(idxStr) {
   document.getElementById("cob-tel").value = String(p.telefono || "").replace(/[^0-9]/g, "");
   document.getElementById("cob-lote").value = p.lote ? ("Lote " + p.lote) : "";
 }
+
+
+function parsearAreaM2(areaStr) {
+  const m = String(areaStr || "0").replace(/,/g, "").match(/([0-9]+(\.[0-9]+)?)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+async function renderizarAnaliticaAvanzada() {
+  const lotes = Object.values(inventarioGer || {});
+  let valorTotal = 0, areaTotal = 0, sumaPrecioM2 = 0, cntConPrecio = 0;
+  const porManzana = {};
+
+  lotes.forEach(function(it) {
+    const precio = Number(it.precioNum) || 0;
+    const area = parsearAreaM2(it.area);
+    const mz = (it.manzana || (String(it.id).split("-")[1]) || "A").toUpperCase();
+    const est = String(it.estado || "DISPONIBLE").toUpperCase();
+
+    valorTotal += precio;
+    areaTotal += area;
+    if (precio > 0 && area > 0) {
+      sumaPrecioM2 += (precio / area);
+      cntConPrecio++;
+    }
+
+    if (!porManzana[mz]) {
+      porManzana[mz] = { mz: mz, total: 0, disp: 0, sep: 0, vend: 0, area: 0, colocado: 0, porRealizar: 0 };
+    }
+    const g = porManzana[mz];
+    g.total++;
+    g.area += area;
+    if (est === "DISPONIBLE") { g.disp++; g.porRealizar += precio; }
+    else if (est === "SEPARADO") { g.sep++; g.colocado += precio; }
+    else { g.vend++; g.colocado += precio; }
+  });
+
+  const precioM2Prom = cntConPrecio > 0 ? (sumaPrecioM2 / cntConPrecio) : 0;
+  const ticketProm = cntConPrecio > 0 ? (valorTotal / cntConPrecio) : 0;
+
+  document.getElementById("ana-valor-total").innerText = formatSoles(valorTotal);
+  document.getElementById("ana-area-total").innerText = areaTotal.toLocaleString("es-PE", { maximumFractionDigits: 2 }) + " m² lotizados";
+  document.getElementById("ana-precio-m2").innerText = formatSoles(precioM2Prom) + " / m²";
+  document.getElementById("ana-ticket-prom").innerText = "Ticket promedio: " + formatSoles(ticketProm);
+
+  // Tabla por Manzanas
+  const tbMz = document.getElementById("tbody-ana-manzanas");
+  tbMz.innerHTML = "";
+  Object.values(porManzana).sort((a, b) => a.mz.localeCompare(b.mz)).forEach(function(m) {
+    const pct = m.total > 0 ? Math.round(((m.vend + m.sep) / m.total) * 100) : 0;
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      "<td><strong>Mz. " + m.mz + "</strong></td>" +
+      "<td>" + m.total + " lotes</td>" +
+      "<td><span class='pill pill-disp'>" + m.disp + "</span> / <span class='pill pill-sep'>" + m.sep + "</span> / <span class='pill pill-vend'>" + m.vend + "</span></td>" +
+      "<td>" + m.area.toLocaleString("es-PE", { maximumFractionDigits: 2 }) + " m²</td>" +
+      "<td style='color:#4ade80;font-weight:800;'>" + formatSoles(m.colocado) + "</td>" +
+      "<td style='color:#38bdf8;font-weight:800;'>" + formatSoles(m.porRealizar) + "</td>" +
+      "<td><div style='display:flex;align-items:center;gap:8px;'><div style='flex:1;min-width:60px;height:8px;background:#1e293b;border-radius:99px;overflow:hidden;'><div style='width:" + pct + "%;height:100%;background:#38bdf8;'></div></div><strong>" + pct + "%</strong></div></td>";
+    tbMz.appendChild(tr);
+  });
+
+  // Leer metricas en tiempo real desde Firebase
+  let metLotes = {}, metAsesores = {};
+  if (typeof NubeInmobiliaria !== "undefined" && NubeInmobiliaria.obtenerConfig().activa) {
+    const ana = await NubeInmobiliaria.leerDatos("analitica");
+    if (ana) {
+      metLotes = ana.lotes || {};
+      metAsesores = ana.asesores || {};
+    }
+  }
+
+  let totalVistas = 0, totalWsp = 0;
+  Object.values(metLotes).forEach(v => {
+    totalVistas += Number(v.vistas) || 0;
+    totalWsp += Number(v.clicsWsp) || 0;
+  });
+  const convPct = totalVistas > 0 ? Math.min(100, Math.round((totalWsp / totalVistas) * 100)) : 0;
+
+  document.getElementById("ana-vistas-tot").innerText = totalVistas.toLocaleString("es-PE");
+  document.getElementById("ana-clics-wsp").innerText = totalWsp.toLocaleString("es-PE") + " consultas directas a WhatsApp";
+  document.getElementById("ana-conversion-pct").innerText = convPct + "%";
+
+  // Ranking Lotes Mas Cotizados
+  const tbTop = document.getElementById("tbody-ana-top-lotes");
+  tbTop.innerHTML = "";
+  const rankingLotes = lotes.map(it => {
+    const m = metLotes[it.id] || { vistas: 0, clicsWsp: 0 };
+    return { it, vistas: Number(m.vistas) || 0, wsp: Number(m.clicsWsp) || 0, score: (Number(m.vistas) || 0) + (Number(m.clicsWsp) || 0) * 3 };
+  }).sort((a, b) => b.score - a.score);
+
+  rankingLotes.forEach(r => {
+    const tr = document.createElement("tr");
+    const badgeDem = r.score >= 5 ? "<span class='pill pill-sep'>🔥 Alta Demanda</span>" : (r.score > 0 ? "<span class='pill pill-disp'>👀 Activo</span>" : "<span style='color:#64748b;'>Sin visitas aún</span>");
+    const estCls = r.it.estado === "DISPONIBLE" ? "pill-disp" : (r.it.estado === "SEPARADO" ? "pill-sep" : "pill-vend");
+    tr.innerHTML =
+      "<td><strong>Lote " + r.it.lote + "</strong></td>" +
+      "<td><span class='pill " + estCls + "'>" + r.it.estado + "</span></td>" +
+      "<td><strong>" + r.vistas + "</strong></td>" +
+      "<td style='color:#4ade80;font-weight:800;'>" + r.wsp + "</td>" +
+      "<td>" + badgeDem + "</td>";
+    tbTop.appendChild(tr);
+  });
+
+  // Ranking Asesores
+  const tbAse = document.getElementById("tbody-ana-asesores");
+  tbAse.innerHTML = "";
+  const listaAse = Object.values(metAsesores).sort((a, b) => (b.clicsWsp || 0) - (a.clicsWsp || 0));
+  if (listaAse.length === 0) {
+    tbAse.innerHTML = "<tr><td colspan='4' style='text-align:center;color:#94a3b8;padding:16px;'>Aún no hay visitas registradas con enlaces personalizados (?asesor=...).</td></tr>";
+  } else {
+    listaAse.forEach(a => {
+      const v = Number(a.vistas) || 0, w = Number(a.clicsWsp) || 0;
+      const c = v > 0 ? Math.min(100, Math.round((w / v) * 100)) : 0;
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td><strong>" + a.nombre + "</strong></td><td>" + v + "</td><td style='color:#4ade80;font-weight:800;'>" + w + "</td><td><strong>" + c + "%</strong></td>";
+      tbAse.appendChild(tr);
+    });
+  }
+}
